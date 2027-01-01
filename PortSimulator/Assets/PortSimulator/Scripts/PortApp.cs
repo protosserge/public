@@ -431,17 +431,43 @@ namespace PortSimulator
                     if (time < plan[i].Trip.T1) overlay.Box(plan[i].Target, story.Length(plan[i].Box), planColors[i], 0.7f, false);
         }
 
-        int shipCount;
+        static readonly string[] ShipNames = { "Капитан Иванов", "Капитан Петров", "Капитан Сидоров" };
+        int[] shipCounts;
 
+        static string ShipName(int index) => index < ShipNames.Length ? ShipNames[index] : "Судно " + (index + 1);
+
+        /// <summary>Containers still on board of each ship; also picks the ship nearest to the camera target.</summary>
         void CountContainers()
         {
             Func<int, double> distance = k => Math.Abs(data.Ships[k].X + data.Ships[k].Length / 2 - view.X);
             for (int k = 0; k < data.Ships.Length; k++)
                 if (distance(k) < distance(currentShip) - 40) currentShip = k;
-            int n = 0;
+            if (shipCounts == null) shipCounts = new int[data.Ships.Length];
+            Array.Clear(shipCounts, 0, shipCounts.Length);
             for (int b = 0; b < data.BoxCount; b++)
-                if (data.SlotKind[data.Loc[b]] == currentShip + 1) n++;
-            shipCount = n;
+            {
+                int ship = data.SlotKind[data.Loc[b]] - 1;
+                if (ship >= 0 && ship < shipCounts.Length) shipCounts[ship]++;
+            }
+        }
+
+        string ShipStatus(int index)
+        {
+            var s = data.ShipStates[index];
+            if (s == null) return time < data.Ships[index].Start ? "ещё не прибыло" : "ушло";
+            return s.Value.Phase == 1 ? "подходит" : s.Value.Phase == 3 ? "у причала" : "отходит";
+        }
+
+        void DrawShipNames()
+        {
+            for (int i = 0; i < data.Ships.Length; i++)
+            {
+                var s = data.ShipStates[i];
+                if (s == null) continue;
+                var p = cam.WorldToScreenPoint(new Vector3((float)(s.Value.X + data.Ships[i].Length / 2), (float)s.Value.Z + 35, (float)s.Value.Y));
+                if (p.z < 0 || p.x < 0 || p.x > Screen.width || p.y < 0 || p.y > Screen.height) continue;
+                GUI.Box(new Rect(p.x - 80, Screen.height - p.y - 12, 160, 24), ShipName(i), tag);
+            }
         }
 
         // ---------------------------------------------------------------- camera
@@ -729,18 +755,22 @@ namespace PortSimulator
                 GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
                 GUI.color = Color.white;
             }
+            if (shipCounts == null) return;
+            DrawShipNames();
             if (job != null) DrawTags();
 
             float scale = Mathf.Max(1, Screen.height / 900f);
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
             float width = Screen.width / scale, height = Screen.height / scale;
 
-            var panel = new Rect(12, 12, 360, job != null ? 230 : 130);
+            var panel = new Rect(12, 12, 390, (job != null ? 230 : 130) + 22 * data.Ships.Length);
             GUI.Box(panel, GUIContent.none);
             GUILayout.BeginArea(new Rect(panel.x + 10, panel.y + 8, panel.width - 20, panel.height - 16));
             if (job != null) DrawJob();
-            GUILayout.Label("<b>" + shipCount + "</b> — контейнеров осталось на этом судне", text);
-            if (plan != null) GUILayout.Label("Цвет — участок склада. Контуры — пустые места, ждущие это судно.", text);
+            GUILayout.Label("Осталось контейнеров на судах:", text);
+            for (int i = 0; i < data.Ships.Length; i++)
+                GUILayout.Label(ShipName(i) + ": <b>" + shipCounts[i] + "</b> (" + ShipStatus(i) + ")", text);
+            if (plan != null) GUILayout.Label("Цвет — участок склада. Контуры — пустые места, ждущие судно «" + ShipName(planShip) + "».", text);
             GUILayout.Label("Порт смоделирован: это воспроизведение симуляции.", text);
             GUILayout.EndArea();
 
