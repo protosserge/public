@@ -51,6 +51,9 @@ namespace PortSimulator
         double time, real, speed, jumpTimer, jobTimer, hold, noteTimer;
         float fade = 1, xray;
         bool paused, scrubbing, touched;
+        // Playback speed chosen with the slider, as a power of ten: -1 is x0.1, 0 is x1, 1 is x10.
+        float speedPower;
+        float SpeedFactor => Mathf.Pow(10, speedPower);
         string note = "";
 
         Mode mode = Mode.Port;
@@ -226,7 +229,7 @@ namespace PortSimulator
                     if (jumpTimer > 1.6) { jumpTimer = 0; fade = 1; }
                 }
             }
-            time = Math.Min(high, time + dt * speed);
+            time = Math.Min(high, time + dt * speed * SpeedFactor);
             if (time >= high && jumpTimer == 0) jumpTimer = 0.000001;
         }
 
@@ -238,7 +241,7 @@ namespace PortSimulator
             if (mode == Mode.Port && !touched && real > 2.6 && real < 3) SetMode(Mode.One);
             if (job != null)
             {
-                if (!paused || jobTimer < 2.9) jobTimer += dt;
+                if (!paused || jobTimer < 2.9) jobTimer += dt * Mathf.Max(1, SpeedFactor);
                 if (time < job.Start - 30 || time > job.End + 60)
                 {
                     // The timeline was moved: pick the next container from there.
@@ -249,7 +252,7 @@ namespace PortSimulator
                 }
                 else if (time >= job.T1)
                 {
-                    if (!paused) hold += dt;
+                    if (!paused) hold += dt * Mathf.Max(1, SpeedFactor);
                     if (hold > 3.2) Next(true);
                 }
             }
@@ -751,9 +754,16 @@ namespace PortSimulator
             var auto = new Rect(width - 168, 52, 156, 30);
             if (cameraMode != CameraMode.Auto && GUI.Button(auto, "Автокамера", button)) { Release(CameraMode.Auto); blendTime = 2; }
 
-            if (noteTimer > 0) GUI.Box(new Rect(width / 2 - 270, height - 100, 540, 30), note, tag);
+            if (noteTimer > 0) GUI.Box(new Rect(width / 2 - 270, height - 170, 540, 30), note, tag);
             GUI.Label(new Rect(14, height - 76, width - 28, 24),
                 "ЛКМ — вращать или выбрать, ПКМ — двигать, колесо — масштаб, W A S D Q E — полёт, пробел — пауза", text);
+
+            var speedPanel = new Rect(width - 272, height - 132, 260, 50);
+            GUI.Box(speedPanel, GUIContent.none);
+            GUI.Label(new Rect(speedPanel.x + 10, speedPanel.y + 4, 180, 24),
+                "Скорость: ×" + SpeedFactor.ToString(SpeedFactor < 1 ? "0.00" : "0.0"), text);
+            if (GUI.Button(new Rect(speedPanel.xMax - 58, speedPanel.y + 5, 50, 22), "×1", button)) speedPower = 0;
+            speedPower = GUI.HorizontalSlider(new Rect(speedPanel.x + 10, speedPanel.y + 31, speedPanel.width - 20, 16), speedPower, -1, 1);
 
             var line = new Rect(14, height - 40, width - 28, 20);
             float value = GUI.HorizontalSlider(line, (float)time, (float)low, (float)(high - 1));
@@ -768,7 +778,7 @@ namespace PortSimulator
             if (e.rawType == EventType.MouseUp) scrubbing = false;
 
             var mouse = e.mousePosition;
-            bool overUi = panel.Contains(mouse) || views.Contains(mouse) || auto.Contains(mouse) || mouse.y > height - 46;
+            bool overUi = panel.Contains(mouse) || views.Contains(mouse) || auto.Contains(mouse) || speedPanel.Contains(mouse) || mouse.y > height - 46;
             GUI.matrix = Matrix4x4.identity;
             HandleInput(e, overUi);
         }
