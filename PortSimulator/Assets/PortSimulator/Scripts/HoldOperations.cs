@@ -122,8 +122,9 @@ namespace PortSimulator
                 double stay = Math.Max(s.Depart, Finish[i] + 60);
                 s.Gone += stay - s.Depart;
                 s.Depart = stay;
-                LastGone = Math.Max(LastGone, s.Gone);
             }
+            data.SeparateDepartures();
+            foreach (var s in data.Ships) LastGone = Math.Max(LastGone, s.Gone);
         }
 
         // Where the load is picked up or put down, as the height of the spreader.

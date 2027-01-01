@@ -183,13 +183,15 @@ namespace PortSimulator
                 if (k <= 15)
                 {
                     double x = data.SlotX[loc], y = data.SlotY[loc], z = data.SlotZ[loc];
+                    double heading = (k == 0 ? Math.PI / 2 : 0) + (seed[b] > 0.5f ? Math.PI : 0);
                     if (k > 0)
                     {
                         var ship = data.ShipStates[k - 1];
                         if (ship == null) continue;
-                        x += ship.Value.X; y += ship.Value.Y; z += ship.Value.Z;
+                        ship.Value.ToWorld(x, y, out x, out y);
+                        z += ship.Value.Z;
+                        heading += ship.Value.H;
                     }
-                    double heading = (k == 0 ? Math.PI / 2 : 0) + (seed[b] > 0.5f ? Math.PI : 0);
                     AddContainer(b, x, y, z, heading);
                 }
                 else if (k != 255)
@@ -227,7 +229,7 @@ namespace PortSimulator
                 if (s == null) continue;
                 var tint = (Vector4)Hex(HullColors[(data.Ships[i].ColorIndex + (i % 4 == 3 ? 3 : 0)) % 4]);
                 tint.w = Highlight.On ? 0 : 1;
-                hulls[i].Add(Place(s.Value.X, s.Value.Y, s.Value.Z), tint);
+                hulls[i].Add(Place(s.Value.X, s.Value.Y, s.Value.Z, s.Value.H), tint);
             }
             for (int i = 0; i < data.QuayCraneCount; i++)
             {
@@ -323,7 +325,9 @@ namespace PortSimulator
                     var s = data.ShipStates[home ? c.Ship : (int)last.Args[0]];
                     if (s == null) continue;
                     double x = home ? c.X : last.Args[1], y = home ? c.Y : last.Args[2];
-                    cover.Add(Place(s.Value.X + x, s.Value.Y + y, s.Value.Z + (home ? 0.5 : 1.5), 0, 1, c.Width), tint);
+                    double wx, wy;
+                    s.Value.ToWorld(x, y, out wx, out wy);
+                    cover.Add(Place(wx, wy, s.Value.Z + (home ? 0.5 : 1.5), s.Value.H, 1, c.Width), tint);
                 }
                 else if (where == "G") cover.Add(Place(last.Args[0], last.Args[1], 0.5, 0, 1, c.Width), tint);
                 else

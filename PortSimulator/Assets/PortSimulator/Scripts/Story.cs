@@ -60,7 +60,9 @@ namespace PortSimulator
                 ShipState? s = k > 0 ? d.ShipAt(k - 1, t) : null;
                 if (k > 0 && s == null) return null;
                 var ship = s ?? default(ShipState);
-                return new Pose(d.SlotX[loc] + ship.X, d.SlotY[loc] + ship.Y, d.SlotZ[loc] + ship.Z, k > 0 ? 0 : Math.PI / 2);
+                double x = d.SlotX[loc], y = d.SlotY[loc];
+                if (k > 0) ship.ToWorld(x, y, out x, out y);
+                return new Pose(x, y, d.SlotZ[loc] + ship.Z, k > 0 ? ship.H : Math.PI / 2);
             }
             if (k < 200)
             {

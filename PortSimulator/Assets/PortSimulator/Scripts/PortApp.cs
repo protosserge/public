@@ -489,7 +489,9 @@ namespace PortSimulator
             {
                 var s = data.ShipStates[i];
                 if (s == null) continue;
-                var p = cam.WorldToScreenPoint(new Vector3((float)(s.Value.X + data.Ships[i].Length / 2), (float)s.Value.Z + 35, (float)s.Value.Y));
+                double x, y;
+                s.Value.ToWorld(data.Ships[i].Length / 2, 0, out x, out y);
+                var p = cam.WorldToScreenPoint(new Vector3((float)x, (float)s.Value.Z + 35, (float)y));
                 if (p.z < 0 || p.x < 0 || p.x > Screen.width || p.y < 0 || p.y > Screen.height) continue;
                 GUI.Box(new Rect(p.x - 120, Screen.height - p.y - 18, 240, 36), ShipName(i), shipTag);
             }
@@ -556,7 +558,9 @@ namespace PortSimulator
                 default:
                     var s = data.ShipStates[r.Index];
                     if (s == null) return false;
-                    p = new Pose(s.Value.X + data.Ships[r.Index].Length * 0.5, s.Value.Y, s.Value.Z + 4);
+                    double x, y;
+                    s.Value.ToWorld(data.Ships[r.Index].Length * 0.5, 0, out x, out y);
+                    p = new Pose(x, y, s.Value.Z + 4);
                     return true;
             }
         }
@@ -738,7 +742,12 @@ namespace PortSimulator
             {
                 var s = data.ShipStates[i];
                 if (s == null) continue;
-                foreach (double f in new[] { 0.15, 0.5, 0.9 }) test(Target.Ship, i, s.Value.X + data.Ships[i].Length * f, s.Value.Y - 8, s.Value.Z, 1.25f);
+                foreach (double f in new[] { 0.15, 0.5, 0.9 })
+                {
+                    double x, y;
+                    s.Value.ToWorld(data.Ships[i].Length * f, -8, out x, out y);
+                    test(Target.Ship, i, x, y, s.Value.Z, 1.25f);
+                }
             }
             kind = bestKind;
             index = bestIndex;

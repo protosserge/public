@@ -24,7 +24,16 @@ namespace PortSimulator
     public struct ShipState
     {
         public int Phase; // 1 arriving, 3 moored, 4 leaving
-        public double X, Y, Z;
+        public double X, Y, Z;   // position of the ship's own origin, at the bow
+        public double H;         // heading in radians: 0 as berthed, bow towards smaller X
+
+        /// <summary>World position of a point given in the ship's own coordinates.</summary>
+        public void ToWorld(double x, double y, out double worldX, out double worldY)
+        {
+            double c = Math.Cos(H), s = Math.Sin(H);
+            worldX = X + x * c - y * s;
+            worldY = Y + x * s + y * c;
+        }
     }
 
     public struct Move
@@ -323,14 +332,87 @@ namespace PortSimulator
                 };
             }
             if (time < s.Depart) return new ShipState { Phase = 3, Z = z, X = s.X, Y = berthY };
-            double b = (time - s.Depart) / (s.Gone - s.Depart), r = Math.Max(0, b - 0.35);
+            return Departing(s, (time - s.Depart) / (s.Gone - s.Depart), berthY, z);
+        }
+
+        const double TurnLane = 175;   // metres off the quay at which a ship turns round
+        const double ShipMargin = 15;  // smallest gap allowed between ships
+
+        // Push off sideways, turn round over the midship point, then sail out bow first.
+        ShipState? Departing(Ship s, double b, double berthY, double z)
+        {
             if (b > 1.5) return null;
+            double r = Math.Max(0, b - 0.7), t = Clamp((r - 0.15) / 0.5);
+            double x = s.X + s.Length / 2 + 3500 * r * r;
+            double y = Mix(berthY, -TurnLane, Smooth(b / 0.35)) - 300 * Smooth(t);
+            // While sailing out the bow follows the course.
+            double course = r > 0 ? Math.Atan2(-300 * 6 * t * (1 - t) / 0.5, 7000 * r) : 0;
+            double h = Math.PI * Smooth((b - 0.35) / 0.35) + course;
             return new ShipState
             {
-                Phase = 4, Z = z,
-                X = s.X + 2600 * r * r,
-                Y = Mix(berthY, -s.Beam / 2 - 100, Smooth(b / 0.5)) - 380 * Smooth((r - 0.3) / 0.5)
+                Phase = 4, Z = z, H = h,
+                X = x - s.Length / 2 * Math.Cos(h),
+                Y = y - s.Length / 2 * Math.Sin(h)
             };
+        }
+
+        /// <summary>
+        /// Holds each ship at the berth until its way out is clear of all the others.
+        /// Call after the departure times are known.
+        /// </summary>
+        public void SeparateDepartures()
+        {
+            var order = new List<int>();
+            for (int i = 0; i < Ships.Length; i++) order.Add(i);
+            order.Sort((a, b) => Ships[a].Depart.CompareTo(Ships[b].Depart));
+            var fixedShips = new HashSet<int>();
+            foreach (int i in order)
+            {
+                var ship = Ships[i];
+                double sailing = ship.Gone - ship.Depart;
+                while (ship.Depart < Duration && !WayIsClear(i, fixedShips))
+                {
+                    ship.Depart += 15;
+                    ship.Gone = ship.Depart + sailing;
+                }
+                fixedShips.Add(i);
+            }
+        }
+
+        bool WayIsClear(int index, HashSet<int> fixedShips)
+        {
+            var ship = Ships[index];
+            for (double time = ship.Depart; time <= ship.Depart + 1.5 * (ship.Gone - ship.Depart); time += 5)
+            {
+                var a = ShipAt(index, time);
+                if (a == null) continue;
+                for (int other = 0; other < Ships.Length; other++)
+                {
+                    if (other == index) continue;
+                    var o = Ships[other];
+                    // A ship not yet scheduled is taken to be still at its berth.
+                    ShipState? b = fixedShips.Contains(other) || time < o.Depart ? ShipAt(other, time)
+                        : new ShipState { X = o.X, Y = -(o.Beam / 2 + 3) };
+                    if (b != null && Overlap(ship, a.Value, o, b.Value, ShipMargin)) return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>Whether two turned rectangles come closer than the margin (separating axis test).</summary>
+        public static bool Overlap(Ship a, ShipState sa, Ship b, ShipState sb, double margin)
+        {
+            double ax, ay, bx, by;
+            sa.ToWorld(a.Length / 2, 0, out ax, out ay);
+            sb.ToWorld(b.Length / 2, 0, out bx, out by);
+            foreach (double angle in new[] { sa.H, sa.H + Math.PI / 2, sb.H, sb.H + Math.PI / 2 })
+            {
+                double ux = Math.Cos(angle), uy = Math.Sin(angle);
+                double reach = Math.Abs(Math.Cos(angle - sa.H)) * a.Length / 2 + Math.Abs(Math.Sin(angle - sa.H)) * a.Beam / 2
+                             + Math.Abs(Math.Cos(angle - sb.H)) * b.Length / 2 + Math.Abs(Math.Sin(angle - sb.H)) * b.Beam / 2;
+                if (Math.Abs((bx - ax) * ux + (by - ay) * uy) > reach + margin) return false;
+            }
+            return true;
         }
 
         static Pose Along(double[][] path, double fraction)
