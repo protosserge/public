@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 
 namespace Names
@@ -27,9 +28,34 @@ namespace Names
             {
                 lstNames.Items.Add(txtName.Text);
                 txtName.Clear();
-                ShowProblem(store.Save(lstNames.Items.OfType<string>()));
+                SaveNames();
             }
         }
+
+        private void ButtonRemoveName_Click(object? sender, RoutedEventArgs e) => RemoveSelectedName();
+
+        private void ListNames_KeyDown(object? sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Delete) return;
+            RemoveSelectedName();
+            // The focus was on the removed row: move it to the selected one, so that Delete works again.
+            lstNames.UpdateLayout();
+            lstNames.ContainerFromIndex(lstNames.SelectedIndex)?.Focus();
+            e.Handled = true;
+        }
+
+        private void RemoveSelectedName()
+        {
+            int index = lstNames.SelectedIndex;
+            if (index < 0) return;
+
+            lstNames.Items.RemoveAt(index);
+            // Select the neighbour, so that several names can be removed in a row.
+            lstNames.SelectedIndex = Math.Min(index, lstNames.Items.Count - 1);
+            SaveNames();
+        }
+
+        private void SaveNames() => ShowProblem(store.Save(lstNames.Items.OfType<string>()));
 
         private void ShowProblem(string? text)
         {

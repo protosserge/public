@@ -9,12 +9,15 @@
     <Grid Margin="10" RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,*">
 
         <Label>Names</Label>
-        <ListBox Grid.Row="1" x:Name="lstNames" />
+        <ListBox Grid.Row="1" x:Name="lstNames" KeyDown="ListNames_KeyDown" />
 
         <StackPanel Grid.Row="1" Grid.Column="1" Margin="5,0,0,0">
             <TextBox x:Name="txtName" />
             <Button x:Name="btnAdd" Margin="0,5,0,0" HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Center" Click="ButtonAddName_Click">Add Name</Button>
+            <Button x:Name="btnRemove" Margin="0,5,0,0" HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" Click="ButtonRemoveName_Click"
+                    IsEnabled="{Binding #lstNames.SelectedItem, Converter={x:Static ObjectConverters.IsNotNull}}">Remove Name</Button>
         </StackPanel>
 
         <TextBlock Grid.Row="2" Grid.ColumnSpan="2" x:Name="txtProblem" IsVisible="False" Margin="0,5,0,0"
