@@ -240,6 +240,16 @@ namespace PortSimulator
             return r * beam / 2 * (e > 0.8 ? Mix(1, 0.55, Smooth(0.8, 1, e)) : 1);
         }
 
+        /// <summary>Half-width of the open hold under a hatch centred at x.</summary>
+        public static double HoldHalfWidth(Ship ship, double x, double floor)
+        {
+            double a = Math.Min(ship.Beam / 2 - 1.2, ship.Rows * 2.55 / 2 + 0.2);
+            foreach (double f in new[] { 0.25, 0.5, 0.75, 1 })
+                a = Math.Min(a, Math.Min(HalfWidth(ship.Length, ship.Beam, x - 6.15, floor * f) - 0.7,
+                    HalfWidth(ship.Length, ship.Beam, x + 6.15, floor * f) - 0.7));
+            return Math.Max(0.5, a);
+        }
+
         static double Sheer(double x) => 5.6 * Math.Pow(1 - Clamp(x / 24), 1.35);
 
         public static Mesh Hull(Ship ship)
@@ -307,7 +317,7 @@ namespace PortSimulator
             deckStrip(0.05, 20.35, null);
             deckStrip(20 + bays * 13 - 0.35, length, null);
 
-            double floor = -(tiers * 2.59 + 0.75);
+            double floor = HoldOperations.HoldFloor;
             for (int bay = 0; bay < bays; bay++)
             {
                 double x0 = 20 + bay * 13 + 0.35, x1 = x0 + 12.3;

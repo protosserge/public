@@ -27,6 +27,8 @@ namespace PortSimulator
         public readonly Dictionary<int, Color32> Marks = new Dictionary<int, Color32>();
 
         readonly Color[] paint;
+        public readonly HoldOperations Holds;
+        Color[] holdPaint;
         readonly float[] seed;
         readonly List<Vector3> extraBoxes = new List<Vector3>();
         readonly List<Color> extraPaint = new List<Color>();
@@ -57,6 +59,7 @@ namespace PortSimulator
         public PortRenderer(PortData data, double[][] roofList, Material solid, Material container, Mesh cube)
         {
             this.data = data;
+            Holds = new HoldOperations(data);
             containers = new InstanceBatch(cube, container);
             Func<Mesh, InstanceBatch> make = mesh => new InstanceBatch(mesh, solid);
             quay = make(PortGeometry.Quay());
@@ -107,6 +110,9 @@ namespace PortSimulator
                 paint[i] = pick();
                 seed[i] = (float)random();
             }
+
+            holdPaint = new Color[Holds.Boxes.Count];
+            for (int i = 0; i < holdPaint.Length; i++) holdPaint[i] = pick();
 
             // Static stacks in yard blocks that the recording does not use.
             var fill = Random(11);
@@ -164,6 +170,7 @@ namespace PortSimulator
         public void Update(double time, float cameraDistance)
         {
             data.SetTime(time);
+            Holds.Apply(time);
             foreach (var batch in all) batch.Clear();
             data.Dirty.Clear();
 
@@ -259,6 +266,38 @@ namespace PortSimulator
                 truck.Add(Place(p.X, p.Y, 0, p.H), tint);
             }
             AddCovers(time);
+            AddHoldCargo(time);
+        }
+
+        void AddHoldCargo(double time)
+        {
+            var truckTint = Lit(Highlight.On ? 0 : 1);
+            for (int i = 0; i < Holds.Boxes.Count; i++)
+            {
+                var b = Holds.Boxes[i];
+                Pose? carrier = null, position = null;
+                if (Holds.InShip(b, time))
+                {
+                    var s = data.ShipStates[b.Ship];
+                    if (s != null) position = new Pose(s.Value.X + b.X, s.Value.Y + b.Y, s.Value.Z + b.Z);
+                    // A truck may already be on its way for this container.
+                    Holds.Unloaded(b, time, out carrier);
+                }
+                else if (Holds.Carried(b, time))
+                {
+                    Holds.Unloaded(b, time, out carrier);
+                    var q = data.QuayCranes[Holds.Crane(b)];
+                    position = new Pose(q.X, q.Y, q.Z - 1.295);
+                }
+                else position = Holds.Unloaded(b, time, out carrier);
+
+                if (carrier != null) agvK.Add(Place(carrier.Value.X, carrier.Value.Y, 0, carrier.Value.H), truckTint);
+                if (position == null) continue;
+                var p = position.Value;
+                var c = holdPaint[i];
+                containers.Add(Place(p.X, p.Y, p.Z, p.H, 12.19, 2.438, 2.585), new Vector4(c.r, c.g, c.b, Highlight.On ? 0 : 1),
+                    new Vector4(12.19f, (i % 89) / 89f, 0, 0));
+            }
         }
 
         void AddCovers(double time)
@@ -266,6 +305,12 @@ namespace PortSimulator
             var tint = Lit(Highlight.On ? 0 : 1);
             foreach (var c in data.Covers)
             {
+                var moved = Holds.CoverPose(c, time);
+                if (moved != null)
+                {
+                    cover.Add(Place(moved.Value.X, moved.Value.Y, moved.Value.Z, 0, 1, c.Width), tint);
+                    continue;
+                }
                 CoverEvent last = null;
                 foreach (var e in c.Events)
                 {

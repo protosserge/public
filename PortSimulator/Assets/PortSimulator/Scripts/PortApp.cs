@@ -39,6 +39,7 @@ namespace PortSimulator
         // settings from cfg.json
         double low, high, startTime, pace;
         int firstShip;
+        double recordedHigh;
 
         PortData data;
         Story story;
@@ -99,6 +100,9 @@ namespace PortSimulator
             var solid = NewMaterial("PortSolid");
             var container = NewMaterial("PortContainer");
             port = new PortRenderer(data, roofs, solid, container, cube);
+            // Unloading the holds makes ships stay longer than in the recording.
+            recordedHigh = high;
+            high = Math.Max(high, Math.Min(data.Duration, port.Holds.LastGone + 100));
             overlay = new Overlay(cube, NewMaterial("PortOverlay"));
 
             SetUpScene(cfg["tex"]);
@@ -309,7 +313,7 @@ namespace PortSimulator
 
         void Next(bool keepCamera)
         {
-            if (tour == null || tour.Count == 0) tour = story.Tour(low, high, firstShip);
+            if (tour == null || tour.Count == 0) tour = story.Tour(low, recordedHigh, firstShip);
             if (tour.Count == 0) return;
             int k = tourIndex + 1;
             if (job != null && !inTour) k = tour.FindIndex(t => t.T0 > time + 30);
@@ -345,7 +349,7 @@ namespace PortSimulator
 
         void FollowBox(int box)
         {
-            var trips = story.Trips(box).Where(t => t.T0 > low && t.T1 < high + 600).ToList();
+            var trips = story.Trips(box).Where(t => t.T0 > low && t.T1 < recordedHigh + 600).ToList();
             var trip = trips.FirstOrDefault(t => t.T1 > time) ?? trips.LastOrDefault();
             if (trip == null)
             {
@@ -455,6 +459,7 @@ namespace PortSimulator
         {
             var s = data.ShipStates[index];
             if (s == null) return time < data.Ships[index].Start ? "ещё не прибыло" : "ушло";
+            if (s.Value.Phase == 3 && time >= port.Holds.Begin[index] && time < port.Holds.Finish[index]) return "разгрузка трюмов";
             return s.Value.Phase == 1 ? "подходит" : s.Value.Phase == 3 ? "у причала" : "отходит";
         }
 
@@ -764,13 +769,13 @@ namespace PortSimulator
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
             float width = Screen.width / scale, height = Screen.height / scale;
 
-            var panel = new Rect(12, 12, 390, (job != null ? 230 : 130) + 22 * data.Ships.Length);
+            var panel = new Rect(12, 12, 480, (job != null ? 230 : 130) + 22 * data.Ships.Length);
             GUI.Box(panel, GUIContent.none);
             GUILayout.BeginArea(new Rect(panel.x + 10, panel.y + 8, panel.width - 20, panel.height - 16));
             if (job != null) DrawJob();
             GUILayout.Label("Осталось контейнеров на судах:", text);
             for (int i = 0; i < data.Ships.Length; i++)
-                GUILayout.Label(ShipName(i) + ": <b>" + shipCounts[i] + "</b> (" + ShipStatus(i) + ")", text);
+                GUILayout.Label(ShipName(i) + ": палуба <b>" + shipCounts[i] + "</b>, трюм <b>" + port.Holds.CountInShip(i, time) + "</b> (" + ShipStatus(i) + ")", text);
             if (plan != null) GUILayout.Label("Цвет — участок склада. Контуры — пустые места, ждущие судно «" + ShipName(planShip) + "».", text);
             GUILayout.Label("Порт смоделирован: это воспроизведение симуляции.", text);
             GUILayout.EndArea();
