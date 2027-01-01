@@ -40,6 +40,7 @@ namespace PortSimulator
         double low, high, startTime, pace;
         int firstShip;
         double recordedHigh;
+        CraneStats craneStats;
 
         PortData data;
         Story story;
@@ -101,6 +102,7 @@ namespace PortSimulator
             var container = NewMaterial("PortContainer");
             port = new PortRenderer(data, roofs, solid, container, cube);
             // Unloading the holds makes ships stay longer than in the recording.
+            craneStats = new CraneStats(data, port.Holds);
             recordedHigh = high;
             high = Math.Max(high, Math.Min(data.Duration, port.Holds.LastGone + 100));
             overlay = new Overlay(cube, NewMaterial("PortOverlay"));
@@ -463,6 +465,22 @@ namespace PortSimulator
             return s.Value.Phase == 1 ? "подходит" : s.Value.Phase == 3 ? "у причала" : "отходит";
         }
 
+        /// <summary>Working time of every crane as a percentage of the time since the recording began.</summary>
+        void DrawCraneLoad()
+        {
+            for (int i = 0; i < data.QuayCraneCount; i++)
+                CraneLabel(data.QuayCranes[i].X, 9, 72, craneStats.Quay(i, time));
+            for (int i = 0; i < data.YardCraneCount; i++)
+                CraneLabel(data.YardCraneX[i], data.YardCranes[i].Y, 27, craneStats.Yard(i, time));
+        }
+
+        void CraneLabel(double x, double y, double z, double percent)
+        {
+            var p = cam.WorldToScreenPoint(new Vector3((float)x, (float)z, (float)y));
+            if (p.z < 0 || p.x < 0 || p.x > Screen.width || p.y < 0 || p.y > Screen.height) return;
+            GUI.Box(new Rect(p.x - 27, Screen.height - p.y - 11, 54, 22), Math.Round(percent) + "%", tag);
+        }
+
         void DrawShipNames()
         {
             for (int i = 0; i < data.Ships.Length; i++)
@@ -762,6 +780,7 @@ namespace PortSimulator
                 GUI.color = Color.white;
             }
             if (shipCounts == null) return;
+            DrawCraneLoad();
             DrawShipNames();
             if (job != null) DrawTags();
 
