@@ -14,7 +14,7 @@ namespace Names
 
         private bool canSave = true;
 
-        public NameStore(string filePath) => FilePath = filePath;
+        public NameStore(string filePath) => FilePath = Path.GetFullPath(filePath);
 
         public string FilePath { get; }
 
@@ -32,7 +32,7 @@ namespace Names
                 if (!File.Exists(FilePath)) return [];
                 var names = JsonSerializer.Deserialize<List<string?>>(File.ReadAllText(FilePath))
                     ?? throw new JsonException("The file holds no list.");
-                return names.Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name!).Distinct().ToList();
+                return names.Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name!.Trim()).Distinct().ToList();
             }
             catch (JsonException)
             {
