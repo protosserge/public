@@ -105,7 +105,7 @@ namespace PortSimulator
             // Unloading the holds makes ships stay longer than in the recording.
             craneStats = new CraneStats(data, port.Holds);
             recordedHigh = high;
-            high = Math.Max(high, Math.Min(data.Duration, port.Holds.LastGone + 100));
+            high = Math.Max(high, port.Holds.End + 100);
             overlay = new Overlay(cube, NewMaterial("PortOverlay"));
 
             SetUpScene(cfg["tex"]);
@@ -287,7 +287,7 @@ namespace PortSimulator
 
         void UpdateSun()
         {
-            double t = time / data.Duration;
+            double t = Math.Min(1, time / data.Duration);
             double el = PortData.Mix(46, 30, t) * CameraMath.Deg, az = PortData.Mix(-112, -62, t) * CameraMath.Deg;
             var toSun = new Vector3((float)(Math.Cos(el) * Math.Cos(az)), (float)Math.Sin(el), (float)(Math.Cos(el) * Math.Sin(az)));
             sun.transform.rotation = Quaternion.LookRotation(-toSun);
@@ -454,7 +454,7 @@ namespace PortSimulator
             for (int b = 0; b < data.BoxCount; b++)
             {
                 int ship = data.SlotKind[data.Loc[b]] - 1;
-                if (ship >= 0 && ship < shipCounts.Length) shipCounts[ship] += data.Paired(b) ? 2 : 1;
+                if (ship >= 0 && ship < shipCounts.Length) shipCounts[ship]++;
             }
         }
 
@@ -474,6 +474,9 @@ namespace PortSimulator
                     Math.Round(craneStats.Quay(i, time)) + "%  Tср. = " + Math.Round(craneStats.MovesPerHour(i, time)), 136);
             for (int i = 0; i < data.YardCraneCount; i++)
                 CraneLabel(data.YardCraneX[i], data.YardCranes[i].Y, 27, Math.Round(craneStats.Yard(i, time)) + "%", 54);
+            var storage = port.Holds.Storage;
+            for (int i = 0; i < storage.CraneCount; i++)
+                CraneLabel(storage.CraneX(i), storage.Crane(i, time).Y, 27, Math.Round(storage.Busy(i, time)) + "%", 54);
         }
 
         void CraneLabel(double x, double y, double z, string label, float width)
@@ -805,7 +808,7 @@ namespace PortSimulator
             if (job != null) DrawJob();
             GUILayout.Label("Осталось контейнеров на судах:", text);
             for (int i = 0; i < data.Ships.Length; i++)
-                GUILayout.Label(ShipName(i) + ": палуба <b>" + shipCounts[i] + "</b>, трюм <b>" + port.Holds.CountInShip(i, time) + "</b> (" + ShipStatus(i) + ")", text);
+                GUILayout.Label(ShipName(i) + ": палуба <b>" + (shipCounts[i] + port.Holds.CountShortInShip(i, time)) + "</b>, трюм <b>" + port.Holds.CountInShip(i, time) + "</b> (" + ShipStatus(i) + ")", text);
             if (plan != null) GUILayout.Label("Цвет — участок склада. Контуры — пустые места, ждущие судно «" + ShipName(planShip) + "».", text);
             GUILayout.Label("Порт смоделирован: это воспроизведение симуляции.", text);
             GUILayout.EndArea();

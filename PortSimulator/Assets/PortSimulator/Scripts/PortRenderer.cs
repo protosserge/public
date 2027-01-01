@@ -124,6 +124,7 @@ namespace PortSimulator
                 for (double v = h + 6.5; v < f; v += 13)
                     for (int row = 0; row < 10; row++)
                     {
+                        if (ShortStorage.Reserved(s, v)) continue;
                         int height = fill() < 0.2 ? 0 : (int)Math.Floor(fill() * 4.4);
                         for (int u = 0; u < height; u++)
                         {
@@ -131,7 +132,6 @@ namespace PortSimulator
                             extraPaint.Add(pick());
                         }
                     }
-                extraCranes.Add(new Vector2((float)(s + 17.6), (float)(h - 14)));
                 extraCranes.Add(new Vector2((float)(s + 17.6), (float)(h + (f - h) * (0.5 + 0.5 * fill()))));
             }
 
@@ -158,28 +158,13 @@ namespace PortSimulator
 
         void AddContainer(int box, double x, double y, double z, double heading)
         {
-            bool paired = data.Paired(box);
             double length = (data.BoxKind[box] & 1) != 0 ? PortData.ShortLength : PortData.LongLength;
             Color c = paint[box];
             Color32 mark;
             bool marked = Marks.TryGetValue(box, out mark);
             if (marked) c = mark;
             var tint = new Vector4(c.r, c.g, c.b, marked || !Highlight.On ? 1 : 0);
-            if (!paired)
-            {
-                containers.Add(Place(x, y, z, heading, length, 2.438, 2.585), tint, new Vector4((float)length, seed[box], 0, 0));
-                return;
-            }
-
-            // Two short containers with their narrow ends facing each other.
-            double dx = Math.Cos(heading) * PortData.PairOffset, dy = Math.Sin(heading) * PortData.PairOffset;
-            containers.Add(Place(x - dx, y - dy, z, heading, length, 2.438, 2.585), tint, new Vector4((float)length, seed[box], 0, 0));
-            if (!marked)
-            {
-                var second = paint[(box * 7 + 13) % paint.Length];
-                tint = new Vector4(second.r, second.g, second.b, tint.w);
-            }
-            containers.Add(Place(x + dx, y + dy, z, heading, length, 2.438, 2.585), tint, new Vector4((float)length, 1 - seed[box], 0, 0));
+            containers.Add(Place(x, y, z, heading, length, 2.438, 2.585), tint, new Vector4((float)length, seed[box], 0, 0));
         }
 
         public void Update(double time, float cameraDistance)
@@ -234,7 +219,7 @@ namespace PortSimulator
             Func<int, double> width = carrier =>
             {
                 int box;
-                return carried.TryGetValue(carrier, out box) && (data.BoxKind[box] & 1) != 0 && !data.Paired(box) ? 0.5 : 1;
+                return carried.TryGetValue(carrier, out box) && (data.BoxKind[box] & 1) != 0 ? 0.5 : 1;
             };
 
             double thickness = Math.Max(0.08, cameraDistance * 0.00045);
@@ -282,8 +267,26 @@ namespace PortSimulator
                 tint.w = Level(Highlight.Trucks, pair.Key, 0);
                 truck.Add(Place(p.X, p.Y, 0, p.H), tint);
             }
+            AddStorageCranes(time, thickness);
             AddCovers(time);
             AddHoldCargo(time);
+        }
+
+        // Cranes of the free yard blocks, which store the second containers of the short pairs.
+        void AddStorageCranes(double time, double thickness)
+        {
+            var tint = Lit(Highlight.On ? 0 : 1);
+            var storage = Holds.Storage;
+            for (int i = 0; i < storage.CraneCount; i++)
+            {
+                var p = storage.Crane(i, time);
+                yardS.Add(Place(storage.CraneX(i), p.Y, 0), tint);
+                yardTrolley.Add(Place(p.X, p.Y, 0), tint);
+                spreader.Add(Place(p.X, p.Y, p.Z, Math.PI / 2, 0.5), tint);
+                double z = p.Z + 1.3;
+                foreach (var o in new[] { new[] { -0.6, -1.3 }, new[] { 0.6, -1.3 }, new[] { -0.6, 1.3 }, new[] { 0.6, 1.3 } })
+                    rope.Add(Place(p.X + o[0], p.Y + o[1], z, 0, thickness * 1.15, thickness * 1.15, Math.Max(0.1, 21 - z)), tint);
+            }
         }
 
         void AddHoldCargo(double time)
@@ -311,9 +314,10 @@ namespace PortSimulator
                 if (carrier != null) agvK.Add(Place(carrier.Value.X, carrier.Value.Y, 0, carrier.Value.H), truckTint);
                 if (position == null) continue;
                 var p = position.Value;
-                var c = holdPaint[i];
-                containers.Add(Place(p.X, p.Y, p.Z, p.H, 12.19, 2.438, 2.585), new Vector4(c.r, c.g, c.b, Highlight.On ? 0 : 1),
-                    new Vector4(12.19f, (i % 89) / 89f, 0, 0));
+                var c = b.Short ? paint[(b.Partner * 7 + 13) % paint.Length] : holdPaint[i];
+                double length = b.Short ? PortData.ShortLength : PortData.LongLength;
+                containers.Add(Place(p.X, p.Y, p.Z, p.H, length, 2.438, 2.585), new Vector4(c.r, c.g, c.b, Highlight.On ? 0 : 1),
+                    new Vector4((float)length, (i % 89) / 89f, 0, 0));
             }
         }
 

@@ -17,7 +17,7 @@ namespace PortSimulator
 
         public CraneStats(PortData data, HoldOperations holds)
         {
-            int samples = (int)Math.Ceiling(data.Duration / Step) + 1;
+            int samples = (int)Math.Ceiling(Math.Max(data.Duration, holds.End + 100) / Step) + 1;
             quay = Table(data.QuayCraneCount, samples);
             yard = Table(data.YardCraneCount, samples);
 

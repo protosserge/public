@@ -20,6 +20,9 @@ namespace PortSimulator
         {
             public int Ship;
             public double X, Y, Z;                   // relative to the ship
+            public bool Short;                       // second container of a pair on deck
+            public int Partner;                      // the recorded container of that pair
+            internal int Trip = -1;                  // its number in the yard storage
             internal Step Step;
         }
 
@@ -43,6 +46,10 @@ namespace PortSimulator
         readonly Dictionary<Cover, List<Step>> covers = new Dictionary<Cover, List<Step>>();
         public readonly double[] Begin, Finish;      // per ship
         public double LastGone { get; private set; }
+        public readonly ShortStorage Storage = new ShortStorage();
+        public double End => Math.Max(LastGone, Storage.End);
+        // Moments when each crane takes a recorded container that shares its place on deck.
+        readonly List<double>[] pairLifts;
 
         public HoldOperations(PortData data)
         {
@@ -70,6 +77,62 @@ namespace PortSimulator
                 count[to - 200]++;
             }
 
+            // Where each recorded container of a pair is picked up, and by which crane.
+            var paired = new HashSet<int>(data.Pairs);
+            var second = new List<HoldBox>[data.QuayCraneCount];
+            pairLifts = new List<double>[data.QuayCraneCount];
+            for (int c = 0; c < data.QuayCraneCount; c++)
+            {
+                second[c] = new List<HoldBox>();
+                pairLifts[c] = new List<double>();
+            }
+            foreach (var m in data.Moves)
+            {
+                int from = data.SlotKind[m.From], crane = data.SlotKind[m.To] - 200;
+                if (from < 1 || from > data.Ships.Length || crane < 0 || crane >= data.QuayCraneCount || !paired.Remove(m.Box)) continue;
+                pairLifts[crane].Add(m.Time / 10.0);
+                second[crane].Add(new HoldBox
+                {
+                    Ship = from - 1, Short = true, Partner = m.Box,
+                    X = data.SlotX[m.From] + 2 * PortData.PairOffset, Y = data.SlotY[m.From], Z = data.SlotZ[m.From]
+                });
+            }
+
+            // First each crane takes off the second containers, top ones first, one at a time.
+            var clock = new double[data.QuayCraneCount];
+            var ready = new Dictionary<Cover, double>();
+            for (int crane = 0; crane < data.QuayCraneCount; crane++)
+            {
+                cranes[crane] = new List<Step>();
+                clock[crane] = free[crane] + 40;
+                second[crane].Sort((a, b) => a.Ship != b.Ship ? a.Ship.CompareTo(b.Ship) : a.X != b.X ? a.X.CompareTo(b.X)
+                    : a.Z != b.Z ? b.Z.CompareTo(a.Z) : a.Y.CompareTo(b.Y));
+                foreach (var box in second[crane])
+                {
+                    double t = Math.Max(clock[crane], data.Ships[box.Ship].Moored + 60);
+                    var step = new Step { Kind = Kind.Box, Start = t, Duration = BoxSeconds, Ship = box.Ship, Box = box };
+                    cranes[crane].Add(step);
+                    box.Step = step;
+                    Boxes.Add(box);
+                    clock[crane] = step.End;
+                    Finish[box.Ship] = Math.Max(Finish[box.Ship], step.End);
+                    // A hatch cover stays on until nothing stands on it.
+                    foreach (var c in data.Covers)
+                        if (c.Ship == box.Ship && Math.Abs(c.X - box.X) < 6.6 && Math.Abs(c.Y - box.Y) <= c.Width / 2 + 1.3)
+                            ready[c] = Math.Max(ready.ContainsKey(c) ? ready[c] : 0, step.End);
+                }
+            }
+
+            // Trucks and yard places, in the order the containers come down to the quay.
+            var trips = new List<HoldBox>(Boxes);
+            trips.Sort((a, b) => a.Step.Release.CompareTo(b.Step.Release));
+            foreach (var box in trips)
+            {
+                // A moored ship. ShipAt cannot be asked yet: departure times are not final here.
+                double x = data.Ships[box.Ship].X + box.X;
+                box.Trip = Storage.Add(x, box.Step.Release);
+            }
+
             var work = new List<Cover>[data.QuayCraneCount];
             foreach (var pair in lifts)
             {
@@ -80,14 +143,14 @@ namespace PortSimulator
 
             for (int crane = 0; crane < data.QuayCraneCount; crane++)
             {
-                cranes[crane] = new List<Step>();
                 if (work[crane] == null) continue;
                 work[crane].Sort((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
-                double t = free[crane] + 40;
+                double t = clock[crane];
                 foreach (var cover in work[crane])
                 {
                     var ship = data.Ships[cover.Ship];
                     t = Math.Max(t, ship.Moored + 60);
+                    if (ready.ContainsKey(cover)) t = Math.Max(t, ready[cover]);
                     var boxes = new List<HoldBox>();
                     for (int tier = Tiers - 1; tier >= 0; tier--)
                         for (int row = 0; row < RowsPerCover; row++)
@@ -142,16 +205,17 @@ namespace PortSimulator
 
         void Ends(Step s, double time, out Pose source, out Pose target)
         {
-            var hatch = Hatch(s, time);
-            var quay = new Pose(hatch.X, CoverQuayY, 0.95);
-            if (s.Kind == Kind.CoverOff) { source = hatch; target = quay; }
-            else if (s.Kind == Kind.CoverOn) { source = quay; target = hatch; }
-            else
+            if (s.Kind == Kind.Box)
             {
                 var p = InHold(s.Box, time);
                 source = new Pose(p.X, p.Y, p.Z + 1.295);
                 target = new Pose(p.X, TruckY, 3.055 + 1.295);
+                return;
             }
+            var hatch = Hatch(s, time);
+            var quay = new Pose(hatch.X, CoverQuayY, 0.95);
+            if (s.Kind == Kind.CoverOff) { source = hatch; target = quay; }
+            else { source = quay; target = hatch; }
         }
 
         static double Smooth(double a, double b, double u)
@@ -168,6 +232,11 @@ namespace PortSimulator
         {
             for (int crane = 0; crane < cranes.Length; crane++)
             {
+                // The recorded container of a pair stands off the middle of its place, so the crane reaches over.
+                double reach = 0;
+                foreach (double lift in pairLifts[crane]) reach = Math.Max(reach, 1 - Math.Abs(time - lift) / 15);
+                if (reach > 0) data.QuayCranes[crane].X -= PortData.PairOffset * reach * reach * (3 - 2 * reach);
+
                 var steps = cranes[crane];
                 if (steps.Count == 0) continue;
                 var recorded = data.QuayCranes[crane];
@@ -213,6 +282,11 @@ namespace PortSimulator
         {
             truck = null;
             var s = b.Step;
+            if (b.Short)
+            {
+                truck = Storage.Truck(b.Trip, time);
+                return Storage.Box(b.Trip, time);
+            }
             double x = (data.ShipAt(b.Ship, s.Grab) ?? default(ShipState)).X + b.X;
             double heading = -Math.PI / 2;
 
@@ -260,7 +334,15 @@ namespace PortSimulator
         public int CountInShip(int ship, double time)
         {
             int n = 0;
-            foreach (var b in Boxes) if (b.Ship == ship && InShip(b, time)) n++;
+            foreach (var b in Boxes) if (!b.Short && b.Ship == ship && InShip(b, time)) n++;
+            return n;
+        }
+
+        /// <summary>Second containers of short pairs still on deck.</summary>
+        public int CountShortInShip(int ship, double time)
+        {
+            int n = 0;
+            foreach (var b in Boxes) if (b.Short && b.Ship == ship && InShip(b, time)) n++;
             return n;
         }
     }

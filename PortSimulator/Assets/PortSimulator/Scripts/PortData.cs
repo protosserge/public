@@ -79,15 +79,10 @@ namespace PortSimulator
         public byte[] BoxKind;
         public Move[] Moves;
         public int Cursor;
-        public double Time { get; private set; }
-
         // Short containers stand on deck in pairs, end to end. The recording holds only one of each
-        // pair, so the second one is added here and travels with the first.
+        // pair and unloads it as usual; the second one is added and handled by HoldOperations.
         public const double ShortLength = 6.06, LongLength = 12.19, PairOffset = 3.065;
-        double[] pairedUntil;
-
-        public bool Paired(int box, double time) => time < pairedUntil[box];
-        public bool Paired(int box) => Paired(box, Time);
+        public readonly List<int> Pairs = new List<int>();   // recorded containers that have a second one
         public readonly HashSet<int> Dirty = new HashSet<int>();
 
         public Pose[] Agvs, QuayCranes, YardCranes;
@@ -259,43 +254,16 @@ namespace PortSimulator
             StaggerShips();
         }
 
-        // A pair needs a whole 40 ft place. The yard also stores short containers two to a place, as
-        // recorded, so the added one is dropped as soon as there is no room left for it.
+        // The recorded container moves to one half of its 40 ft place, leaving the other for the second.
         void PairShortBoxes()
         {
-            pairedUntil = new double[BoxCount];
-            var pairs = new List<int>();
             for (int b = 0; b < BoxCount; b++)
             {
                 int kind = SlotKind[StartLoc[b]];
                 if ((BoxKind[b] & 1) == 0 || kind < 1 || kind > Ships.Length) continue;
-                pairedUntil[b] = double.MaxValue;
-                pairs.Add(b);
+                Pairs.Add(b);
+                SlotX[StartLoc[b]] -= (float)PairOffset;
             }
-
-            var loc = (int[])StartLoc.Clone();
-            foreach (var m in Moves)
-            {
-                loc[m.Box] = m.To;
-                if (SlotKind[m.To] != 0) continue;
-                double time = m.Time / 10.0;
-                if (Paired(m.Box, time))
-                    for (int other = 0; other < BoxCount && Paired(m.Box, time); other++)
-                        if (other != m.Box && Crowds(loc[m.Box], loc[other], Paired(other, time) || (BoxKind[other] & 1) == 0))
-                            pairedUntil[m.Box] = time;
-                // The new arrival may take the room of a pair already standing there.
-                foreach (int pair in pairs)
-                    if (pair != m.Box && Paired(pair, time) && Crowds(loc[pair], loc[m.Box], Paired(m.Box, time) || (BoxKind[m.Box] & 1) == 0))
-                        pairedUntil[pair] = time;
-            }
-        }
-
-        bool Crowds(int pairSlot, int otherSlot, bool otherIsLong)
-        {
-            if (SlotKind[pairSlot] != 0 || SlotKind[otherSlot] != 0) return false;
-            double reach = (LongLength + (otherIsLong ? LongLength : ShortLength)) / 2 - 0.1;
-            return Math.Abs(SlotX[pairSlot] - SlotX[otherSlot]) < 2.3 && Math.Abs(SlotZ[pairSlot] - SlotZ[otherSlot]) < 1.3
-                && Math.Abs(SlotY[pairSlot] - SlotY[otherSlot]) < reach;
         }
 
         // Delay the sideways approach of ships that would otherwise pass through each other.
@@ -549,7 +517,6 @@ namespace PortSimulator
 
         public void SetTime(double time)
         {
-            Time = time;
             Machines(time);
             for (int i = 0; i < Ships.Length; i++) ShipStates[i] = ShipAt(i, time);
             ActiveTrucks.Clear();
