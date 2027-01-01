@@ -246,12 +246,52 @@ namespace PortSimulator
             Array.Copy(StartLoc, Loc, BoxCount);
             buf = null;
             PairShortBoxes();
+            FindYardPlacings();
 
             Agvs = new Pose[AgvCount];
             QuayCranes = new Pose[QuayCraneCount];
             YardCranes = new Pose[YardCraneCount];
             ShipStates = new ShipState?[Ships.Length];
             StaggerShips();
+        }
+
+        // Moments when each yard crane sets a container on a stack or takes it off, and the exact place.
+        List<Pose>[] placings;
+
+        void FindYardPlacings()
+        {
+            placings = new List<Pose>[YardCraneCount];
+            for (int c = 0; c < YardCraneCount; c++) placings[c] = new List<Pose>();
+            foreach (var m in Moves)
+            {
+                int from = SlotKind[m.From], to = SlotKind[m.To];
+                int slot = from >= 300 && from < 300 + YardCraneCount && to == 0 ? m.To
+                    : to >= 300 && to < 300 + YardCraneCount && from == 0 ? m.From : -1;
+                if (slot < 0) continue;
+                // H holds the moment: the list stays in time order, as the moves are.
+                placings[(slot == m.To ? from : to) - 300].Add(new Pose(SlotX[slot], SlotY[slot], SlotZ[slot], m.Time / 10.0));
+            }
+        }
+
+        // The recorded positions are a little inaccurate, enough for a container being lowered to
+        // stick out past the one below. Line the crane up exactly while the box is still above the stack.
+        void AlignYardCrane(int crane, double time)
+        {
+            var list = placings[crane];
+            int lo = 0, hi = list.Count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) / 2;
+                if (list[mid].H < time - 12) lo = mid + 1; else hi = mid;
+            }
+            for (int i = lo; i < list.Count && list[i].H <= time + 12; i++)
+            {
+                // Full correction from 8 s before to 8 s after, fading over 4 s.
+                double w = Clamp((12 - Math.Abs(time - list[i].H)) / 4);
+                if (w <= 0) continue;
+                YardCranes[crane].X = Mix(YardCranes[crane].X, list[i].X, w);
+                YardCranes[crane].Y = Mix(YardCranes[crane].Y, list[i].Y, w);
+            }
         }
 
         // The recorded container moves to one half of its 40 ft place, leaving the other for the second.
@@ -492,6 +532,7 @@ namespace PortSimulator
                 YardCranes[n].Y = Sample(i++, o) / 10;
                 YardCranes[n].X = Sample(i++, o) / 10;
                 YardCranes[n].Z = Sample(i++, o) / 10;
+                AlignYardCrane(n, time);
             }
         }
 
