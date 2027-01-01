@@ -841,7 +841,7 @@ namespace PortSimulator
             speedPower = GUI.HorizontalSlider(new Rect(speedPanel.x + 10, speedPanel.y + 31, speedPanel.width - 20, 16), speedPower, -2, Mathf.Log10(MaxSpeedFactor));
             var passed = TimeSpan.FromSeconds(time);
             GUI.Label(new Rect(speedPanel.x + 10, speedPanel.y + 48, speedPanel.width - 20, 24),
-                "Время записи: " + passed.Days + " д " + passed.Hours + " ч " + passed.Minutes + " мин", text);
+                "Время виртуальное: " + passed.Days + " д " + passed.Hours + " ч " + passed.Minutes + " мин", text);
 
             var line = new Rect(14, height - 40, width - 28, 20);
             float value = GUI.HorizontalSlider(line, (float)time, (float)low, (float)(high - 1));
