@@ -454,7 +454,7 @@ namespace PortSimulator
             for (int b = 0; b < data.BoxCount; b++)
             {
                 int ship = data.SlotKind[data.Loc[b]] - 1;
-                if (ship >= 0 && ship < shipCounts.Length) shipCounts[ship]++;
+                if (ship >= 0 && ship < shipCounts.Length) shipCounts[ship] += data.Paired(b) ? 2 : 1;
             }
         }
 

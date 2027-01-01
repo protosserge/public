@@ -158,13 +158,28 @@ namespace PortSimulator
 
         void AddContainer(int box, double x, double y, double z, double heading)
         {
-            double length = (data.BoxKind[box] & 1) != 0 ? 6.06 : 12.19;
+            bool paired = data.Paired(box);
+            double length = (data.BoxKind[box] & 1) != 0 ? PortData.ShortLength : PortData.LongLength;
             Color c = paint[box];
             Color32 mark;
             bool marked = Marks.TryGetValue(box, out mark);
             if (marked) c = mark;
             var tint = new Vector4(c.r, c.g, c.b, marked || !Highlight.On ? 1 : 0);
-            containers.Add(Place(x, y, z, heading, length, 2.438, 2.585), tint, new Vector4((float)length, seed[box], 0, 0));
+            if (!paired)
+            {
+                containers.Add(Place(x, y, z, heading, length, 2.438, 2.585), tint, new Vector4((float)length, seed[box], 0, 0));
+                return;
+            }
+
+            // Two short containers with their narrow ends facing each other.
+            double dx = Math.Cos(heading) * PortData.PairOffset, dy = Math.Sin(heading) * PortData.PairOffset;
+            containers.Add(Place(x - dx, y - dy, z, heading, length, 2.438, 2.585), tint, new Vector4((float)length, seed[box], 0, 0));
+            if (!marked)
+            {
+                var second = paint[(box * 7 + 13) % paint.Length];
+                tint = new Vector4(second.r, second.g, second.b, tint.w);
+            }
+            containers.Add(Place(x + dx, y + dy, z, heading, length, 2.438, 2.585), tint, new Vector4((float)length, 1 - seed[box], 0, 0));
         }
 
         public void Update(double time, float cameraDistance)
@@ -219,7 +234,7 @@ namespace PortSimulator
             Func<int, double> width = carrier =>
             {
                 int box;
-                return carried.TryGetValue(carrier, out box) && (data.BoxKind[box] & 1) != 0 ? 0.5 : 1;
+                return carried.TryGetValue(carrier, out box) && (data.BoxKind[box] & 1) != 0 && !data.Paired(box) ? 0.5 : 1;
             };
 
             double thickness = Math.Max(0.08, cameraDistance * 0.00045);

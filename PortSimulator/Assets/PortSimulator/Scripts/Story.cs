@@ -49,7 +49,8 @@ namespace PortSimulator
 
         public int Kind(int loc) => d.SlotKind[loc];
         static bool Rest(int kind) => kind <= 15 || kind == 255;
-        public double Length(int box) => (d.BoxKind[box] & 1) != 0 ? 6.06 : 12.19;
+        public double Length(int box) =>
+            (d.BoxKind[box] & 1) != 0 && !d.Paired(box) ? PortData.ShortLength : PortData.LongLength;
 
         /// <summary>World position of a place (a slot, or whatever is carrying the container) at time t.</summary>
         public Pose? Position(int loc, double t)
