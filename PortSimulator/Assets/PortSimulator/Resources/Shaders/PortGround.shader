@@ -12,7 +12,7 @@ Shader "PortSimulator/Ground"
     {
         Tags { "RenderType" = "Opaque" }
         CGPROGRAM
-        #pragma surface surf Lambert finalcolor:finish fullforwardshadows nofog
+        #pragma surface surf Lambert finalcolor:finish addshadow fullforwardshadows nofog
         #pragma target 3.5
         #include "PortCommon.cginc"
 

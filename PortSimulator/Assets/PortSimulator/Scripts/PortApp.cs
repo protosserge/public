@@ -161,7 +161,8 @@ namespace PortSimulator
             ground.SetVector("_FarRect", rect("far"));
             ground.SetVector("_PlateRect", rect("plate"));
 
-            land = Plane("Land", ground, -0.02f);
+            // Just above zero, so that wheels and bottom containers (0 to 6 cm) touch the ground.
+            land = Plane("Land", ground, 0.02f);
             water = Plane("Water", NewMaterial("PortWater"), -2.2f);
         }
 
@@ -207,7 +208,7 @@ namespace PortSimulator
             CameraMath.Apply(cam, view, fov);
             QualitySettings.shadowDistance = Mathf.Clamp((float)view.D * 3, 200, 1800);
             var centre = new Vector3((float)view.X, 0, (float)view.Y);
-            land.position = centre + Vector3.up * -0.02f;
+            land.position = centre + Vector3.up * 0.02f;
             water.position = centre + Vector3.up * -2.2f;
             Shader.SetGlobalFloat("_Xray", xray);
             Shader.SetGlobalFloat("_PortTime", (float)real);
