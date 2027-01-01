@@ -53,8 +53,6 @@ namespace PortSimulator
         bool paused, scrubbing, touched;
         // Playback speed chosen with the slider, as a power of ten: -1 is x0.1, 0 is x1.
         const float MaxSpeedFactor = 30;
-        // Simulated seconds played since launch. Jumps along the timeline are not counted.
-        double elapsed;
         float speedPower;
         float SpeedFactor => Mathf.Pow(10, speedPower);
         string note = "";
@@ -236,7 +234,6 @@ namespace PortSimulator
             time = Math.Min(high, time + dt * speed * SpeedFactor);
             // At high speed one frame must not carry playback past the container being followed.
             if (job != null && before <= job.End + 30) time = Math.Min(time, job.End + 30);
-            elapsed += time - before;
             if (time >= high && jumpTimer == 0) jumpTimer = 0.000001;
         }
 
@@ -771,9 +768,9 @@ namespace PortSimulator
                 "Скорость: ×" + SpeedFactor.ToString(SpeedFactor < 1 ? "0.00" : "0.0"), text);
             if (GUI.Button(new Rect(speedPanel.xMax - 58, speedPanel.y + 5, 50, 22), "×1", button)) speedPower = 0;
             speedPower = GUI.HorizontalSlider(new Rect(speedPanel.x + 10, speedPanel.y + 31, speedPanel.width - 20, 16), speedPower, -1, Mathf.Log10(MaxSpeedFactor));
-            var passed = TimeSpan.FromSeconds(elapsed);
+            var passed = TimeSpan.FromSeconds(time);
             GUI.Label(new Rect(speedPanel.x + 10, speedPanel.y + 48, speedPanel.width - 20, 24),
-                "Прошло: " + passed.Days + " д " + passed.Hours + " ч " + passed.Minutes + " мин", text);
+                "Время записи: " + passed.Days + " д " + passed.Hours + " ч " + passed.Minutes + " мин", text);
 
             var line = new Rect(14, height - 40, width - 28, 20);
             float value = GUI.HorizontalSlider(line, (float)time, (float)low, (float)(high - 1));
