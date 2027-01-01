@@ -5,20 +5,20 @@ namespace Names.Tests
     public sealed class NameStoreTests : IDisposable
     {
         // The folder does not exist at first, as on the first run of the app.
-        private readonly string folder = Path.Combine(Path.GetTempPath(), "NameStoreTests-" + Guid.NewGuid().ToString("N"));
-        private readonly string file;
+        private readonly string _folder = Path.Combine(Path.GetTempPath(), "NameStoreTests-" + Guid.NewGuid().ToString("N"));
+        private readonly string _file;
 
-        public NameStoreTests() => file = Path.Combine(folder, "names.json");
+        public NameStoreTests() => _file = Path.Combine(_folder, "names.json");
 
         public void Dispose()
         {
-            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+            if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true);
         }
 
         [Fact]
         public void Load_WithoutFile_ReturnsEmptyListAndNoError()
         {
-            Assert.Empty(new NameStore(file).Load(out string? error));
+            Assert.Empty(new NameStore(_file).Load(out string? error));
             Assert.Null(error);
         }
 
@@ -27,29 +27,29 @@ namespace Names.Tests
         {
             string[] names = ["Zoe", "Анна", "O'Neil \"Jr\"", "adam", "Adam"];
 
-            Assert.Null(new NameStore(file).Save(names));
+            Assert.Null(new NameStore(_file).Save(names));
 
-            Assert.Equal(names, new NameStore(file).Load(out string? error));
+            Assert.Equal(names, new NameStore(_file).Load(out string? error));
             Assert.Null(error);
         }
 
         [Fact]
         public void Save_ReplacesOldListAndLeavesNoTemporaryFile()
         {
-            var store = new NameStore(file);
+            var store = new NameStore(_file);
             Assert.Null(store.Save(["A", "B"]));
             Assert.Null(store.Save(["C"]));
 
             Assert.Equal(["C"], store.Load(out _));
-            Assert.Equal([file], Directory.GetFiles(folder));
+            Assert.Equal([_file], Directory.GetFiles(_folder));
         }
 
         [Fact]
         public void Save_KeepsCyrillicReadable()
         {
-            Assert.Null(new NameStore(file).Save(["Анна"]));
+            Assert.Null(new NameStore(_file).Save(["Анна"]));
 
-            Assert.Contains("Анна", File.ReadAllText(file));
+            Assert.Contains("Анна", File.ReadAllText(_file));
         }
 
         [Fact]
@@ -57,7 +57,7 @@ namespace Names.Tests
         {
             WriteFile("""[" A ", "A", null, "", "  ", "B", "a"]""");
 
-            Assert.Equal(["A", "B", "a"], new NameStore(file).Load(out string? error));
+            Assert.Equal(["A", "B", "a"], new NameStore(_file).Load(out string? error));
             Assert.Null(error);
         }
 
@@ -70,11 +70,11 @@ namespace Names.Tests
         public void Load_DamagedFile_IsSetAsideAndSavingStillWorks(string content)
         {
             WriteFile(content);
-            var store = new NameStore(file);
+            var store = new NameStore(_file);
 
             Assert.Empty(store.Load(out string? error));
 
-            string copy = Assert.Single(Directory.GetFiles(folder));
+            string copy = Assert.Single(Directory.GetFiles(_folder));
             Assert.StartsWith("names.damaged-", Path.GetFileName(copy));
             Assert.Equal(content, File.ReadAllText(copy));
             Assert.Contains(Path.GetFileName(copy), error);
@@ -87,9 +87,9 @@ namespace Names.Tests
         public void Load_UnreadableFile_IsNeverOverwritten()
         {
             WriteFile("""["A"]""");
-            var store = new NameStore(file);
+            var store = new NameStore(_file);
 
-            using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
+            using (new FileStream(_file, FileMode.Open, FileAccess.Read, FileShare.None))
             {
                 Assert.Empty(store.Load(out string? error));
                 Assert.NotNull(error);
@@ -97,7 +97,7 @@ namespace Names.Tests
 
             // The file is free again, but this store never saw its names.
             Assert.NotNull(store.Save(["B"]));
-            Assert.Equal(["A"], new NameStore(file).Load(out _));
+            Assert.Equal(["A"], new NameStore(_file).Load(out _));
         }
 
         [Fact]
@@ -105,7 +105,7 @@ namespace Names.Tests
         {
             WriteFile("[]");
             // A file stands where the folder should be.
-            var store = new NameStore(Path.Combine(file, "names.json"));
+            var store = new NameStore(Path.Combine(_file, "names.json"));
 
             Assert.NotNull(store.Save(["A"]));
         }
@@ -118,8 +118,8 @@ namespace Names.Tests
 
         private void WriteFile(string content)
         {
-            Directory.CreateDirectory(folder);
-            File.WriteAllText(file, content);
+            Directory.CreateDirectory(_folder);
+            File.WriteAllText(_file, content);
         }
     }
 }
