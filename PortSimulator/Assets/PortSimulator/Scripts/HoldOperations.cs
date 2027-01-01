@@ -229,6 +229,8 @@ namespace PortSimulator
         /// <summary>The hold container hanging from a crane at this time, if any.</summary>
         public bool Carried(HoldBox b, double time) => time >= b.Step.Grab && time < b.Step.Release;
 
+        public double PickupTime(HoldBox b) => b.Step.Grab;
+
         public int Crane(HoldBox b)
         {
             for (int i = 0; i < cranes.Length; i++) if (cranes[i].Contains(b.Step)) return i;

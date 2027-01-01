@@ -41,6 +41,7 @@ namespace PortSimulator
         int firstShip;
         double recordedHigh;
         CraneStats craneStats;
+        bool showCraneStats = true;
 
         PortData data;
         Story story;
@@ -469,16 +470,17 @@ namespace PortSimulator
         void DrawCraneLoad()
         {
             for (int i = 0; i < data.QuayCraneCount; i++)
-                CraneLabel(data.QuayCranes[i].X, 9, 72, craneStats.Quay(i, time));
+                CraneLabel(data.QuayCranes[i].X, 9, 72,
+                    Math.Round(craneStats.Quay(i, time)) + "%  Tср. = " + Math.Round(craneStats.MovesPerHour(i, time)), 136);
             for (int i = 0; i < data.YardCraneCount; i++)
-                CraneLabel(data.YardCraneX[i], data.YardCranes[i].Y, 27, craneStats.Yard(i, time));
+                CraneLabel(data.YardCraneX[i], data.YardCranes[i].Y, 27, Math.Round(craneStats.Yard(i, time)) + "%", 54);
         }
 
-        void CraneLabel(double x, double y, double z, double percent)
+        void CraneLabel(double x, double y, double z, string label, float width)
         {
             var p = cam.WorldToScreenPoint(new Vector3((float)x, (float)z, (float)y));
             if (p.z < 0 || p.x < 0 || p.x > Screen.width || p.y < 0 || p.y > Screen.height) return;
-            GUI.Box(new Rect(p.x - 27, Screen.height - p.y - 11, 54, 22), Math.Round(percent) + "%", tag);
+            GUI.Box(new Rect(p.x - width / 2, Screen.height - p.y - 11, width, 22), label, tag);
         }
 
         void DrawShipNames()
@@ -780,7 +782,7 @@ namespace PortSimulator
                 GUI.color = Color.white;
             }
             if (shipCounts == null) return;
-            DrawCraneLoad();
+            if (showCraneStats) DrawCraneLoad();
             DrawShipNames();
             if (job != null) DrawTags();
 
@@ -814,6 +816,10 @@ namespace PortSimulator
             var auto = new Rect(width - 168, 52, 156, 30);
             if (cameraMode != CameraMode.Auto && GUI.Button(auto, "Автокамера", button)) { Release(CameraMode.Auto); blendTime = 2; }
 
+            var statsButton = new Rect(width - 252, 88, 240, 30);
+            if (GUI.Button(statsButton, showCraneStats ? "Показатели кранов: вкл." : "Показатели кранов: выкл.", button))
+                showCraneStats = !showCraneStats;
+
             if (noteTimer > 0) GUI.Box(new Rect(width / 2 - 270, height - 196, 540, 30), note, tag);
             GUI.Label(new Rect(14, height - 76, width - 28, 24),
                 "ЛКМ — вращать или выбрать, ПКМ — двигать, колесо — масштаб, W A S D Q E — полёт, пробел — пауза", text);
@@ -841,7 +847,7 @@ namespace PortSimulator
             if (e.rawType == EventType.MouseUp) scrubbing = false;
 
             var mouse = e.mousePosition;
-            bool overUi = panel.Contains(mouse) || views.Contains(mouse) || auto.Contains(mouse) || speedPanel.Contains(mouse) || mouse.y > height - 46;
+            bool overUi = panel.Contains(mouse) || views.Contains(mouse) || auto.Contains(mouse) || statsButton.Contains(mouse) || speedPanel.Contains(mouse) || mouse.y > height - 46;
             GUI.matrix = Matrix4x4.identity;
             HandleInput(e, overUi);
         }
