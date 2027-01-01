@@ -26,7 +26,12 @@ namespace Names
         {
             if (!string.IsNullOrWhiteSpace(txtName.Text) && !lstNames.Items.Contains(txtName.Text))
             {
-                lstNames.Items.Add(txtName.Text);
+                // Insert below the selected row, or at the end if no row is selected.
+                int index = lstNames.SelectedIndex < 0 ? lstNames.Items.Count : lstNames.SelectedIndex + 1;
+                lstNames.Items.Insert(index, txtName.Text);
+                // Select the new row, so that names added one after another keep their order.
+                lstNames.SelectedIndex = index;
+                lstNames.ScrollIntoView(index);
                 txtName.Clear();
                 SaveNames();
             }
