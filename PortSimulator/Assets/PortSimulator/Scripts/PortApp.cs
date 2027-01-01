@@ -51,7 +51,7 @@ namespace PortSimulator
         double time, real, speed, jumpTimer, jobTimer, hold, noteTimer;
         float fade = 1, xray;
         bool paused, scrubbing, touched;
-        // Playback speed chosen with the slider, as a power of ten: -1 is x0.1, 0 is x1.
+        // Playback speed chosen with the slider, as a power of ten: -2 is x0.01, 0 is x1.
         const float MaxSpeedFactor = 30;
         float speedPower;
         float SpeedFactor => Mathf.Pow(10, speedPower);
@@ -466,7 +466,7 @@ namespace PortSimulator
                 if (s == null) continue;
                 var p = cam.WorldToScreenPoint(new Vector3((float)(s.Value.X + data.Ships[i].Length / 2), (float)s.Value.Z + 35, (float)s.Value.Y));
                 if (p.z < 0 || p.x < 0 || p.x > Screen.width || p.y < 0 || p.y > Screen.height) continue;
-                GUI.Box(new Rect(p.x - 80, Screen.height - p.y - 12, 160, 24), ShipName(i), tag);
+                GUI.Box(new Rect(p.x - 120, Screen.height - p.y - 18, 240, 36), ShipName(i), shipTag);
             }
         }
 
@@ -736,7 +736,7 @@ namespace PortSimulator
 
         // ---------------------------------------------------------------- interface and input
 
-        GUIStyle text, big, button, tag;
+        GUIStyle text, big, button, tag, shipTag;
 
         void OnGUI()
         {
@@ -747,6 +747,7 @@ namespace PortSimulator
                 button = new GUIStyle(GUI.skin.button) { fontSize = 15 };
                 tag = new GUIStyle(GUI.skin.box) { fontSize = 14, alignment = TextAnchor.MiddleCenter };
                 tag.normal.textColor = Color.white;
+                shipTag = new GUIStyle(tag) { fontSize = 21 };
             }
             var e = Event.current;
             if (fade < 1)
@@ -798,7 +799,7 @@ namespace PortSimulator
             GUI.Label(new Rect(speedPanel.x + 10, speedPanel.y + 4, 180, 24),
                 "Скорость: ×" + SpeedFactor.ToString(SpeedFactor < 1 ? "0.00" : "0.0"), text);
             if (GUI.Button(new Rect(speedPanel.xMax - 58, speedPanel.y + 5, 50, 22), "×1", button)) speedPower = 0;
-            speedPower = GUI.HorizontalSlider(new Rect(speedPanel.x + 10, speedPanel.y + 31, speedPanel.width - 20, 16), speedPower, -1, Mathf.Log10(MaxSpeedFactor));
+            speedPower = GUI.HorizontalSlider(new Rect(speedPanel.x + 10, speedPanel.y + 31, speedPanel.width - 20, 16), speedPower, -2, Mathf.Log10(MaxSpeedFactor));
             var passed = TimeSpan.FromSeconds(time);
             GUI.Label(new Rect(speedPanel.x + 10, speedPanel.y + 48, speedPanel.width - 20, 24),
                 "Время записи: " + passed.Days + " д " + passed.Hours + " ч " + passed.Minutes + " мин", text);
